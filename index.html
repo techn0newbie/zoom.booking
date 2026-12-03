@@ -33,6 +33,11 @@
   .footer .icons { display: flex; justify-content: center; align-items: center; gap: 10px; margin-bottom: 8px; }
   .footer .icons img { width: 28px; height: 28px; object-fit: contain; }
   .hidden { display: none; }
+  .caption { background: #eff6ff; border-radius: 8px; padding: 12px; margin: 12px 0 4px; font-size: 13px; line-height: 1.5; color: #1e3a8a; }
+  .caption p { margin: 6px 0 0; }
+  .radios { margin-top: 4px; }
+  .radio { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 14px; color: var(--text); }
+  input[type=radio] { width: auto; margin: 0; }
   #submit { background: var(--green); }
   #step2 { margin-top: 16px; padding-top: 4px; border-top: 1px dashed var(--line); }
   .slot { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
@@ -78,13 +83,37 @@
       <button id="check" type="button">Check availability</button>
 
       <div id="step2" class="hidden">
-        <h2 style="margin-top:12px">Your details</h2>
+        <div class="caption">
+          <strong>Data peminjaman ZOOM - BPK PKK KAS</strong>
+          <p>Karena ZOOM ini digunakan bersama, maka pilihlah waktu sesuai kebutuhan anda.</p>
+          <p>Jika waktu yang anda inginkan tidak tersedia berarti sudah digunakan oleh orang lain. disarankan untuk booking ZOOM seawal mungkin.</p>
+          <p>Konfirmasi booking akan dikirim via email atau Whatsapp, jadi pastikan data yang anda berikan adalah benar dan aktif.</p>
+        </div>
 
-        <label for="name">Your name</label>
-        <input type="text" id="name" placeholder="e.g. Maria">
+        <label for="name">1. Nama peminjam *</label>
+        <input type="text" id="name" autocomplete="name">
 
-        <label for="topic">Meeting topic (optional)</label>
-        <input type="text" id="topic" placeholder="e.g. Weekly team meeting">
+        <label for="event">2. Nama acara *</label>
+        <input type="text" id="event">
+
+        <label>3. Asal kevikepan *</label>
+        <div class="radios">
+          <label class="radio"><input type="radio" name="kevikepan" value="KAS"> KAS</label>
+          <label class="radio"><input type="radio" name="kevikepan" value="Kelasi"> Kelasi</label>
+          <label class="radio"><input type="radio" name="kevikepan" value="Kevikepan Kedu"> Kevikepan Kedu</label>
+          <label class="radio"><input type="radio" name="kevikepan" value="Kevikepan Solo"> Kevikepan Solo</label>
+          <label class="radio"><input type="radio" name="kevikepan" value="Kevikepan Semarang"> Kevikepan Semarang</label>
+          <label class="radio"><input type="radio" name="kevikepan" value="Kevikepan Yogya"> Kevikepan Yogya</label>
+        </div>
+
+        <label for="group">4. Asal persekutuan doa *</label>
+        <input type="text" id="group">
+
+        <label for="email">5. Alamat email *</label>
+        <input type="email" id="email" autocomplete="email">
+
+        <label for="wa">6. No Whatsapp *</label>
+        <input type="tel" id="wa" inputmode="tel" placeholder="contoh: 081234567890" autocomplete="tel">
 
         <button id="submit">Book now</button>
       </div>
@@ -276,7 +305,23 @@ async function post(payload) {
 
 async function submitBooking() {
   const name = $('name').value.trim();
-  if (!name) { showMsg('Please enter your name.', 'err'); return; }
+  const eventName = $('event').value.trim();
+  const group = $('group').value.trim();
+  const email = $('email').value.trim();
+  const wa = $('wa').value.trim();
+  const kev = document.querySelector('input[name="kevikepan"]:checked');
+  if (!name || !eventName || !kev || !group || !email || !wa) {
+    showMsg('Mohon lengkapi semua data. Semua kolom wajib diisi.', 'err');
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showMsg('Alamat email tidak valid.', 'err');
+    return;
+  }
+  if (!/^\+?[0-9\s-]{9,18}$/.test(wa)) {
+    showMsg('No Whatsapp tidak valid. Gunakan angka saja, contoh: 081234567890.', 'err');
+    return;
+  }
   const s = toMin($('start').value), e = toMin($('end').value);
   if (e <= s) { showMsg('End time must be after start time.', 'err'); return; }
 
@@ -289,11 +334,19 @@ async function submitBooking() {
       start: $('start').value,
       end: $('end').value,
       name: name,
-      topic: $('topic').value.trim()
+      eventName: eventName,
+      kevikepan: kev.value,
+      group: group,
+      email: email,
+      wa: wa
     });
     if (r.ok) {
-      showMsg('✅ Booking confirmed! To cancel it later, click Cancel in the schedule and type the same name you just used: "' + name + '".', 'ok');
-      $('topic').value = '';
+      const mailNote = r.emailSent === false
+        ? 'Namun email konfirmasi gagal terkirim, silakan hubungi admin. '
+        : 'Konfirmasi dikirim ke ' + email + '. ';
+      showMsg('✅ Booking berhasil! ' + mailNote + 'Untuk membatalkan, klik Cancel pada jadwal lalu ketik Nama peminjam yang sama: "' + name + '".', r.emailSent === false ? 'warn' : 'ok');
+      ['name', 'event', 'group', 'email', 'wa'].forEach(id => { $(id).value = ''; });
+      kev.checked = false;
       resetCheck();
     } else {
       showMsg('❌ ' + r.error, 'err');
@@ -308,7 +361,7 @@ async function submitBooking() {
 }
 
 async function cancelBooking(id) {
-  const name = prompt('To cancel, type the name used for this booking:');
+  const name = prompt('Untuk membatalkan, ketik Nama peminjam yang digunakan saat booking:');
   if (!name) return;
   try {
     const r = await post({ action: 'cancel', id: id, name: name });
